@@ -89,12 +89,19 @@ def load_wgplvm_on_toy_experiment(model_name) -> Tuple[WrappedGPLVM, torch.Tenso
     outputscale_prior = None
 
     # Defining the manifold.
-    dim_euclidean = 2
-    dim_sphere = 2
-    r2_manifold = Euclidean(dim_euclidean, equip=False)
-    r2_manifold.equip_with_metric(AugmentedCanonicalEuclideanMetric)
-    s2_manifold = HypersphereVectorized(dim_sphere)
-    product_manifold_r2_s2 = ProductManifoldVectorized([r2_manifold, s2_manifold]) 
+    # original toy model code:
+    #dim_euclidean = 2
+    #dim_sphere = 2
+    #r2_manifold = Euclidean(dim_euclidean, equip=False)
+    #r2_manifold.equip_with_metric(AugmentedCanonicalEuclideanMetric)
+    #s2_manifold = HypersphereVectorized(dim_sphere)
+    # s2_manifold.equip_with_metric(AugmentedCanonicalSphericalMetric)
+    #product_manifold_r2_s2 = ProductManifoldVectorized([r2_manifold, s2_manifold]) */
+
+    num_joints = 23  # (or 24 if including root pelvis)
+    dim_sphere = 3   # S^3 lives in 4D: (w, x, y, z)
+    smpl_manifolds = [HypersphereVectorized(dim_sphere) for _ in range(num_joints)]
+    product_manifold_smpl = ProductManifoldVectorized(smpl_manifolds)
 
     # Loading up the training/testing data
     toy_example_training_data, toy_example_test_data, trajectory_indexes = load_toy_example_data_v2(
@@ -105,7 +112,8 @@ def load_wgplvm_on_toy_experiment(model_name) -> Tuple[WrappedGPLVM, torch.Tenso
     toy_example_test_data = toy_example_test_data[::subsample_rate]
 
     # Defining the basepoint function: constant on (the origin, north pole).
-    basepoint = torch.Tensor([0.0, 0.0] + [0.0, 0.0, 1.0])
+    #basepoint = torch.Tensor([0.0, 0.0] + [0.0, 0.0, 1.0]) (original toy)
+    basepoint = torch.tensor([1.0, 0.0, 0.0, 0.0] * num_joints, dtype=torch.float64)
     basepoint_function = lambda x: np.repeat(basepoint.unsqueeze(0), x.shape[0], axis=0)
 
     # Defining the likelihood and kernel in the tangent space
