@@ -1,0 +1,14 @@
+# Secrets & local paths
+.env
+
+# Licensed data & model files
+*.pkl
+*.npz
+data/
+
+# Outputs & checkpoints
+plots/
+trained_models/
+__pycache__/
+*.pyc
+.DS_Store
