@@ -1,6 +1,7 @@
 import os
 os.environ["GEOMSTATS_BACKEND"] = "pytorch"
 
+import glob
 import sys
 import numpy as np
 import torch
@@ -15,7 +16,7 @@ from manifolds.hypersphere_vectorized import HypersphereVectorized
 from manifolds.product_manifold_vectorized import ProductManifoldVectorized
 from riemannsquared.models.wrapped_gplvm import WrappedGPLVM
 from riemann2.riemannsquared.training.gplvm import train_wrapped_gplvm
-from smpl_data_loader import generate_synthetic_smpl_clips
+from amass_data_loader import load_amass_clips
 
 
 def slerp_joints(q_start: np.ndarray, q_end: np.ndarray, num_steps: int) -> np.ndarray:
@@ -59,7 +60,7 @@ def compute_riemannian_geodesic(
     z_start: torch.Tensor,
     z_end: torch.Tensor,
     num_steps: int,
-    num_iters: int = 120,
+    num_iters: int = 30,
     lr: float = 0.05,
     var_weight: float = 1.0,
 ) -> torch.Tensor:
@@ -77,14 +78,13 @@ def compute_riemannian_geodesic(
     z0 = z_start.unsqueeze(0).detach()
     z1 = z_end.unsqueeze(0).detach()
 
-    for _ in range(num_iters):
+    for i in range(num_iters):
         optimizer.zero_grad()
         z_path = torch.cat([z0, z_mid, z1], dim=0)
         pred = model(z_path)
         mean = pred.mean
         var = pred.variance
 
-        # Discrete pullback energy in output space + uncertainty penalty
         diffs = mean[1:] - mean[:-1]
         energy = torch.sum(diffs ** 2)
         uncertainty = torch.mean(var)
@@ -92,6 +92,13 @@ def compute_riemannian_geodesic(
 
         loss.backward()
         optimizer.step()
+
+        if (i + 1) % 5 == 0 or i == 0:
+            print(
+                f"  Geodesic iter {i + 1:02d}/{num_iters} | loss: {loss.item():.4f} "
+                f"(energy: {energy.item():.4f}, var: {uncertainty.item():.4f})",
+                flush=True,
+            )
 
     with torch.no_grad():
         return torch.cat([z0, z_mid.detach(), z1], dim=0)
@@ -102,12 +109,9 @@ def main():
     torch.manual_seed(42)
     np.random.seed(42)
 
-    # 1. Load full 120-frame motion (3 clips x 40 frames)
-    full_data, _ = generate_synthetic_smpl_clips(
-        num_frames_per_clip=40,
-        num_clips=3,
-        noise_level=0.0,
-    )
+    # 1. Load real AMASS motion (3 clips x 40 frames = 120 frames)
+    files = sorted(glob.glob("data/amass/*.npz"))[:3]
+    full_data, _ = load_amass_clips(files, max_frames_per_clip=40, stride=4)
 
     # 2. Cut a 15-frame gap inside Clip 2: frames [50:65]
     gap_start, gap_end = 50, 65
@@ -191,7 +195,7 @@ def main():
         z_start,
         z_end,
         num_steps=num_gap,
-        num_iters=120,
+        num_iters=30,
         lr=0.05,
         var_weight=1.0,
     )
@@ -204,7 +208,7 @@ def main():
     err_linear = geodesic_error_degrees(linear_pred, gt_np)
     err_geo = geodesic_error_degrees(geo_pred, gt_np)
 
-    print("\n=== Gap Reconstruction Error (Mean Geodesic Angle, degrees) ===")
+    print("\n=== Gap Reconstruction Error on Real AMASS Data (Mean Geodesic Angle, degrees) ===")
     print(f"  1. SLERP (joint-by-joint):     {err_slerp:.4f} deg")
     print(f"  2. Linear Latent GPLVM:        {err_linear:.4f} deg")
     print(f"  3. Riemannian Geodesic GPLVM:  {err_geo:.4f} deg")
