@@ -23,9 +23,20 @@ def load_amass_clips(
 
     for path in npz_paths:
         raw = np.load(path)
+        if "poses" not in raw:
+            raise ValueError(f"{path} does not contain a 'poses' array")
+
         # AMASS 'poses': (T, 156) for SMPL+H or (T, 72) for SMPL.
         # Indices 0:3 are global root orient; 3:72 are the 23 body joints (69 values).
         poses = raw["poses"]
+        if poses.ndim != 2:
+            raise ValueError(f"{path}: 'poses' must be a 2-D array, got {poses.shape}")
+        if poses.shape[1] not in (72, 156):
+            raise ValueError(
+                f"{path}: expected 72 SMPL or 156 SMPL-H pose values "
+                "(23 body joints excluding the root), "
+                f"got {poses.shape[1]}"
+            )
         body_aa = poses[start_offset::stride, 3:72]  # (T_sub, 69)
 
         if max_frames_per_clip is not None:

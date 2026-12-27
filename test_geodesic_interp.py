@@ -1,6 +1,10 @@
 import sys
 import numpy as np
 import torch
+
+import os
+os.environ["GEOMSTATS_BACKEND"] = "pytorch"
+
 import gpytorch
 from gpytorch.kernels import RBFKernel, ScaleKernel, MultitaskKernel
 from gpytorch.likelihoods import MultitaskGaussianLikelihood
@@ -32,7 +36,9 @@ def main():
 
     # 2. Basepoint & GP setup
     basepoint = torch.tensor([1.0, 0.0, 0.0, 0.0] * num_joints, dtype=torch.float64)
-    basepoint_function = lambda x: np.repeat(basepoint.unsqueeze(0), x.shape[0], axis=0)
+    basepoint_function = lambda x: basepoint.unsqueeze(0).expand(
+        x.shape[0], -1
+    ).to(device=x.device, dtype=x.dtype)
 
     likelihood = MultitaskGaussianLikelihood(
         num_tasks=tangent_space_dim,

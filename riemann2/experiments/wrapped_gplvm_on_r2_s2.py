@@ -114,7 +114,9 @@ def load_wgplvm_on_toy_experiment(model_name) -> Tuple[WrappedGPLVM, torch.Tenso
     # Defining the basepoint function: constant on (the origin, north pole).
     #basepoint = torch.Tensor([0.0, 0.0] + [0.0, 0.0, 1.0]) (original toy)
     basepoint = torch.tensor([1.0, 0.0, 0.0, 0.0] * num_joints, dtype=torch.float64)
-    basepoint_function = lambda x: np.repeat(basepoint.unsqueeze(0), x.shape[0], axis=0)
+    basepoint_function = lambda x: basepoint.unsqueeze(0).expand(
+        x.shape[0], -1
+    ).to(device=x.device, dtype=x.dtype)
 
     # Defining the likelihood and kernel in the tangent space
     # of R2xS2. Notice how this tangent space is of dimension 4.

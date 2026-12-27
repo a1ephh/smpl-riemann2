@@ -20,6 +20,13 @@ def axis_angle_to_unit_quat(axis_angle: np.ndarray) -> np.ndarray:
     # Enforce unit length (numerical safety)
     norms = np.linalg.norm(q_wxyz, axis=1, keepdims=True)
     q_wxyz = q_wxyz / np.clip(norms, 1e-12, None)
+    q_wxyz = q_wxyz.reshape(num_frames, num_joints, 4)
+
+    # Keep adjacent samples in the same quaternion hemisphere.
+    for joint in range(num_joints):
+        for frame in range(1, num_frames):
+            if np.dot(q_wxyz[frame, joint], q_wxyz[frame - 1, joint]) < 0.0:
+                q_wxyz[frame, joint] = -q_wxyz[frame, joint]
 
     return q_wxyz.reshape(num_frames, num_joints * 4)
 

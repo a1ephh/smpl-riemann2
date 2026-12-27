@@ -26,7 +26,11 @@ def slerp_joints(q_start: np.ndarray, q_end: np.ndarray, num_steps: int) -> np.n
     Returns: (num_steps, 92) in (w, x, y, z) order.
     """
     num_joints = 23
-    alphas = np.linspace(0.0, 1.0, num_steps)
+    alphas = np.linspace(
+        1.0 / (num_steps + 1),
+        num_steps / (num_steps + 1),
+        num_steps,
+    )
     out = np.zeros((num_steps, num_joints * 4), dtype=np.float64)
 
     for j in range(num_joints):
@@ -68,11 +72,13 @@ def compute_riemannian_geodesic(
     Optimize an interior path in the 2D latent space to minimize
     pullback curve energy (pose speed) + model uncertainty (variance).
     """
-    alphas = torch.linspace(0.0, 1.0, num_steps, dtype=torch.float64).unsqueeze(1)
-    init_path = (1.0 - alphas) * z_start + alphas * z_end
-
-    # Fix endpoints; optimize only the interior waypoints
-    z_mid = init_path[1:-1].clone().detach().requires_grad_(True)
+    alphas = torch.linspace(
+        1.0 / (num_steps + 1),
+        num_steps / (num_steps + 1),
+        num_steps,
+        dtype=torch.float64,
+    ).unsqueeze(1)
+    z_mid = ((1.0 - alphas) * z_start + alphas * z_end).detach().requires_grad_(True)
     optimizer = torch.optim.Adam([z_mid], lr=lr)
 
     z0 = z_start.unsqueeze(0).detach()
@@ -85,8 +91,10 @@ def compute_riemannian_geodesic(
         mean = pred.mean
         var = pred.variance
 
-        diffs = mean[1:] - mean[:-1]
-        energy = torch.sum(diffs ** 2)
+        poses = mean.reshape(-1, 23, 4)
+        dots = torch.abs(torch.sum(poses[:-1] * poses[1:], dim=-1))
+        dots = torch.clamp(dots, -1.0, 1.0)
+        energy = torch.sum(4.0 * torch.acos(dots) ** 2)
         uncertainty = torch.mean(var)
         loss = energy + var_weight * uncertainty
 
@@ -101,7 +109,7 @@ def compute_riemannian_geodesic(
             )
 
     with torch.no_grad():
-        return torch.cat([z0, z_mid.detach(), z1], dim=0)
+        return z_mid.detach()
 
 
 def main():
@@ -117,7 +125,7 @@ def main():
     gap_start, gap_end = 50, 65
     gt_gap = full_data[gap_start:gap_end]  # (15, 92) held-out ground truth
     train_data = torch.cat([full_data[:gap_start], full_data[gap_end:]], dim=0)  # (105, 92)
-    trajectory_indexes = [40, 50, 65, 105]
+    trajectory_indexes = [40, 50, 105]
 
     idx_start = gap_start - 1  # frame 49
     idx_end = gap_start        # frame 65 (shifted to index 50)
@@ -130,7 +138,9 @@ def main():
     tangent_space_dim = product_manifold_smpl.metric.tangent_space_dim
 
     basepoint = torch.tensor([1.0, 0.0, 0.0, 0.0] * num_joints, dtype=torch.float64)
-    basepoint_function = lambda x: np.repeat(basepoint.unsqueeze(0), x.shape[0], axis=0)
+    basepoint_function = lambda x: basepoint.unsqueeze(0).expand(
+        x.shape[0], -1
+    ).to(device=x.device, dtype=x.dtype)
 
     latent_dim = 2
     likelihood = MultitaskGaussianLikelihood(
@@ -184,7 +194,12 @@ def main():
 
     # 5. Evaluate Method 2: Linear Latent GPLVM (straight line)
     with torch.no_grad():
-        alphas = torch.linspace(0.0, 1.0, num_gap, dtype=torch.float64).unsqueeze(1)
+        alphas = torch.linspace(
+            1.0 / (num_gap + 1),
+            num_gap / (num_gap + 1),
+            num_gap,
+            dtype=torch.float64,
+        ).unsqueeze(1)
         z_linear = (1.0 - alphas) * z_start + alphas * z_end
         linear_pred = model(z_linear).mean.detach().numpy()
 

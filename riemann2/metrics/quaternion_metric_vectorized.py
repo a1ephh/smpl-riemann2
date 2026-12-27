@@ -168,7 +168,7 @@ class QuaternionMetricVectorized(HypersphereMetric):
             base_point = base_point.unsqueeze(0)
 
         if base_point.shape[0] == 1 and tangent_vec.shape[0] > 1:
-            base_point = np.repeat(base_point, tangent_vec.shape[0], axis=0)
+            base_point = base_point.repeat(tangent_vec.shape[0], 1)
 
         basis = self._basis_from_base_point(base_point)
         basis_matrix = torch.cat([b_vector.unsqueeze(-1) for b_vector in basis], dim=-1)
@@ -327,7 +327,7 @@ class QuaternionMetricVectorized(HypersphereMetric):
         assert torch.isfinite(u).all()
         # det [(\partial / \partial v) proj_{\mu}(v)] = (|sin(r)| / r)^(n-1)
         r = torch.norm(u, dim=-1, p=2)  
-        n = u.shape[-1] - 1
+        n = u.shape[-1]
         # We clamp due to the numerical instability of logs for values close to zero
         logdet_partial = (n - 1) * (torch.log(torch.abs(torch.sin(r)).clamp(min=1e-5)) - torch.log(r.clamp(min=1e-5)))
 
