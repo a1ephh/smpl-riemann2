@@ -10,8 +10,10 @@ def load_amass_clips(
     start_offset: int = 0,
 ):
     """
-    Load one or more AMASS .npz files and convert SMPL body poses (23 joints)
-    from axis-angle to unit quaternions in (w, x, y, z) order.
+    Load AMASS poses and convert them to the project's 23-joint quaternion layout.
+
+    SMPL-H contains 21 body rotations before separately parameterized hands;
+    two identity rotations are appended to match the SMPL 23-joint layout.
 
     Returns:
         data: torch.Tensor of shape (total_frames, 92), dtype float64
@@ -21,29 +23,44 @@ def load_amass_clips(
     trajectory_indexes = []
     total = 0
 
+    if not npz_paths:
+        raise ValueError("npz_paths must contain at least one AMASS file")
+    if stride <= 0:
+        raise ValueError(f"stride must be positive, got {stride}")
+    if start_offset < 0:
+        raise ValueError(f"start_offset must be nonnegative, got {start_offset}")
+
     for path in npz_paths:
         raw = np.load(path)
         if "poses" not in raw:
             raise ValueError(f"{path} does not contain a 'poses' array")
 
-        # AMASS 'poses': (T, 156) for SMPL+H or (T, 72) for SMPL.
-        # Indices 0:3 are global root orient; 3:72 are the 23 body joints (69 values).
+        # SMPL has 23 body joints after root; SMPL-H has 21, with hand joints
+        # represented separately from this body-pose array.
         poses = raw["poses"]
         if poses.ndim != 2:
             raise ValueError(f"{path}: 'poses' must be a 2-D array, got {poses.shape}")
         if poses.shape[1] not in (72, 156):
             raise ValueError(
                 f"{path}: expected 72 SMPL or 156 SMPL-H pose values "
-                "(23 body joints excluding the root), "
                 f"got {poses.shape[1]}"
             )
-        body_aa = poses[start_offset::stride, 3:72]  # (T_sub, 69)
+        selected_poses = poses[start_offset::stride]
+        if poses.shape[1] == 72:
+            body_aa = selected_poses[:, 3:72]
+        else:
+            body_aa = selected_poses[:, 3:66]
 
         if max_frames_per_clip is not None:
             body_aa = body_aa[:max_frames_per_clip]
 
         num_frames = body_aa.shape[0]
-        body_aa = body_aa.reshape(num_frames, 23, 3)
+        if num_frames == 0:
+            raise ValueError(f"{path}: no frames remain after applying offset/stride/limit")
+        num_body_joints = body_aa.shape[1] // 3
+        body_aa = body_aa.reshape(num_frames, num_body_joints, 3)
+        if num_body_joints == 21:
+            body_aa = np.pad(body_aa, ((0, 0), (0, 2), (0, 0)))
 
         # Convert axis-angle -> quaternion (scipy outputs x, y, z, w)
         quats_wxyz = np.zeros((num_frames, 23, 4), dtype=np.float64)

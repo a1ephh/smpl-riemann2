@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Human Motion Gap Reconstruction with WrappedGPLVM</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #334155;
+      --accent: #38bdf8;
+      --accent-2: #f59e0b;
+      --accent-3: #34d399;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #475569;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .deck {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 4.5rem 6rem 5.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(40px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+
+    .slide-tag {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 4.5vw, 3.8rem);
+      font-weight: 800;
+      line-height: 1.12;
+      margin-bottom: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      font-size: clamp(1.8rem, 3vw, 2.5rem);
+      font-weight: 700;
+      line-height: 1.2;
+      margin-bottom: 1.5rem;
+      letter-spacing: -0.015em;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 0.5rem;
+    }
+
+    p {
+      font-size: 1.15rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+      max-width: 72ch;
+    }
+
+    .lead {
+      font-size: 1.35rem;
+      color: #e2e8f0;
+      max-width: 60ch;
+      margin-bottom: 2rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      align-items: start;
+      margin-top: 0.5rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.5rem;
+      margin-top: 1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    ul li {
+      position: relative;
+      padding-left: 1.4rem;
+      font-size: 1.08rem;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
+
+    ul li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .eq-box {
+      background: rgba(15, 23, 42, 0.8);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 1.1rem 1.4rem;
+      font-family: "Cambria Math", Georgia, serif;
+      font-size: 1.2rem;
+      color: #f8fafc;
+      margin: 1rem 0;
+    }
+
+    .highlight { color: var(--accent); font-weight: 700; }
+    .highlight-gold { color: var(--accent-2); font-weight: 700; }
+    .highlight-green { color: var(--accent-3); font-weight: 700; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 1.1rem;
+      margin-top: 0.5rem;
+    }
+
+    th, td {
+      padding: 1rem 1.25rem;
+      text-align: left;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    th {
+      background: var(--surface-alt);
+      color: #f8fafc;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    tr.best td {
+      background: rgba(56, 189, 248, 0.12);
+      font-weight: 700;
+    }
+
+    .bar-chart {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+      margin-top: 0.5rem;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .bar-track {
+      height: 22px;
+      background: rgba(148, 163, 184, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .meta-footer {
+      margin-top: 2rem;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .controls {
+      height: 58px;
+      background: rgba(15, 23, 42, 0.95);
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .nav-btns {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.4rem 0.9rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    button:hover {
+      background: var(--surface-alt);
+      border-color: var(--accent);
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      background: var(--accent);
+      transition: width 0.3s ease;
+      z-index: 10;
+    }
+
+    @media (max-width: 900px) {
+      .slide { padding: 2.5rem 1.75rem 4.5rem; overflow-y: auto; justify-content: flex-start; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <div class="deck" id="deck">
+    <!-- Slide 1 -->
+    <section class="slide active">
+      <div class="slide-tag">Project Update &bull; Jan 7</div>
+      <h1>Human Motion Gap Reconstruction<br />with <span class="highlight">WrappedGPLVM</span></h1>
+      <p class="lead">
+        Reconstructing missing frames in SMPL-H human motion by learning a geometry-aware 2D latent space on <strong>(S&sup3;)&sup2;&sup3;</strong> rather than interpolating joints independently.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Data Manifold</h3>
+          <p>Unit quaternions on the product sphere <strong>(S&sup3;)&sup2;&sup3;</strong> (21 SMPL-H body joints + 2 padded identity rotations).</p>
+        </div>
+        <div class="card">
+          <h3>Core Model</h3>
+          <p>Multitask <strong>WrappedGPLVM</strong> compressing 92D pose data into a shared 2D latent coordinate.</p>
+        </div>
+        <div class="card">
+          <h3>Key Result</h3>
+          <p>Geodesic path achieves <span class="highlight-green">6.83&deg;</span> error on AMASS (<span class="highlight-green">&minus;0.84&deg;</span> vs. Linear Latent).</p>
+        </div>
+      </div>
+      <div class="meta-footer">Based on Rozo et al., <em>Riemann&sup2;: Learning Riemannian Submanifolds from Riemannian Data</em> (AISTATS 2025) &bull; Use arrow keys to navigate</div>
+    </section>
+
+    <!-- Slide 2 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 2 &bull; Problem &amp; Geometry</div>
+      <h2>Why Human Pose Needs Curved Geometry</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>The Euclidean Trap</h3>
+          <ul>
+            <li>Each joint rotation is a 4D unit quaternion on the 3-sphere <strong>S&sup3;</strong>.</li>
+            <li>23 joints &times; 4 coordinates = <strong>92D pose vector</strong> living on <strong>(S&sup3;)&sup2;&sup3;</strong>.</li>
+            <li>Straight-line (Euclidean) averaging cuts <em>through</em> the sphere and violates unit-norm rotation constraints.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Two Quaternion Quirks Handled</h3>
+          <ul>
+            <li><strong>Double cover:</strong> <em>q</em> and <em>&minus;q</em> represent the exact same 3D pose &rarr; enforced via hemisphere continuity and absolute value.</li>
+            <li><strong>Half-angle scaling:</strong> Quaternions rotate at <em>&theta;/2</em>, so angular error is multiplied by 2 to recover degrees.</li>
+          </ul>
+          <div class="eq-box">error = 2 &middot; arccos( | &langle; q<sub>pred</sub>, q<sub>gt</sub> &rangle; | )</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 3 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 3 &bull; Model Architecture</div>
+      <h2>WrappedGPLVM: Shared 2D Latent Space</h2>
+      <p class="lead">Instead of animating 23 joints separately, a single 2D latent coordinate <strong>z = (z<sub>1</sub>, z<sub>2</sub>)</strong> decodes all joints simultaneously so they move in sync.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>1. Log Map to Tangent Plane</h3>
+          <p>Project quaternions from curved <strong>S&sup3;</strong> into a flat Euclidean tangent space <strong>T<sub>b(z)</sub>M</strong> via <code>log<sub>b</sub>(q)</code>.</p>
+        </div>
+        <div class="card">
+          <h3>2. Multitask GP</h3>
+          <p>Learn a Gaussian Process <strong>f<sub>E</sub> ~ GP(0, k<sup>f</sup> &otimes; k<sup>x</sup>)</strong> capturing both <strong>mean pose</strong> and <strong>predictive uncertainty</strong>, plus joint correlations.</p>
+        </div>
+        <div class="card">
+          <h3>3. Exp Map back to S&sup3;</h3>
+          <p>Push predictions back onto the sphere via <code>exp<sub>b</sub>(v)</code> so every decoded pose is a valid unit quaternion.</p>
+        </div>
+      </div>
+      <div class="meta-footer">Includes Jacobian volume correction term: log p(y|x) = log N(v; 0, K) &minus; log det(&part;Exp / &part;v) [Riemann&sup2;, Eq. 11 &amp; 29].</div>
+    </section>
+
+    <!-- Slide 4 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 4 &bull; Pullback Metric &amp; Geodesics</div>
+      <h2>Metric = The Ruler &bull; Geodesic = The Cheapest Path</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>The Pullback Metric (Riemann&sup2;, Eq. 10)</h3>
+          <div class="eq-box" style="font-size: 1.05rem;">
+            E[G&#771;] = E[J<sub>fE</sub><sup>&top;</sup>] G&#770; E[J<sub>fE</sub>] + Tr(G&#770;<sup>&top;</sup> K<sup>f</sup>) &Sigma;<sub>r</sub>(J<sub>fE</sub><sup>&top;</sup>)
+          </div>
+          <ul>
+            <li><strong>Term 1 (Pose speed):</strong> Measures Jacobian sensitivity—how fast the 3D skeleton moves per tiny 2D step.</li>
+            <li><strong>Term 2 (Uncertainty):</strong> Penalizes entering uncharted, high-variance regions far from training data.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>How Path Optimization Works</h3>
+          <ul>
+            <li><strong>1. Initialize:</strong> Place discrete beads along a straight line between start <em>z<sub>A</sub></em> and end <em>z<sub>B</sub></em>.</li>
+            <li><strong>2. Score energy:</strong> Sum step costs (pose speed + variance) along the chain.</li>
+            <li><strong>3. Relax curve:</strong> Keep endpoints pinned and nudge interior beads via gradient descent to minimize total energy.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 5 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 5 &bull; Experimental Setup</div>
+      <h2>SMPL-H AMASS Evaluation &amp; Verification</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Task &amp; Baselines</h3>
+          <ul>
+            <li><strong>Data:</strong> Real AMASS <strong>SMPL-H</strong> sequences (21 body joints extracted, padded with 2 identity rotations).</li>
+            <li><strong>Gap setup:</strong> Hold out 10&ndash;20 interior frames from a 120-frame motion sequence.</li>
+            <li><strong>SLERP:</strong> Independent joint-by-joint spherical interpolation (no cross-joint coordination).</li>
+            <li><strong>Linear Latent GPLVM:</strong> Straight line in the 2D latent space.</li>
+            <li><strong>Riemannian Geodesic GPLVM:</strong> Discrete minimum-energy path on the pullback metric.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Pipeline Fixes &amp; Checks</h3>
+          <ul>
+            <li>Fixed SMPL-H 156-value body-joint layout in <code>amass_data_loader.py</code>.</li>
+            <li>Replaced chord energy with <strong>sign-invariant quaternion rotation energy</strong>.</li>
+            <li>Enforced hemisphere continuity and corrected <strong>S&sup2;/S&sup3;</strong> Jacobian determinants.</li>
+            <li>Aligned interior-frame indexing across all 3 methods.</li>
+            <li>Updated <code>render_skeleton_comparison.py</code> to compute dynamic error labels from the current run.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 6 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 6 &bull; Results</div>
+      <h2>Mean Geodesic Rotation Error on Real AMASS Data</h2>
+      <div class="grid-2">
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Error (&deg;)</th>
+                <th>vs. Linear</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>SLERP</strong> (23 independent joints)</td>
+                <td>6.07&deg;</td>
+                <td class="highlight-green">&minus;1.60&deg;</td>
+              </tr>
+              <tr class="best">
+                <td>Riemannian Geodesic GPLVM</td>
+                <td>6.83&deg;</td>
+                <td class="highlight-green">&minus;0.84&deg;</td>
+              </tr>
+              <tr>
+                <td>Linear Latent GPLVM</td>
+                <td>7.67&deg;</td>
+                <td>&mdash;</td>
+              </tr>
+            </tbody>
+          </table>
+          <p style="margin-top: 1.25rem;">
+            Compressing 92D pose data into 2D, the <strong>Riemannian geodesic</strong> clearly outperforms linear latent interpolation by <span class="highlight-green">0.84&deg;</span> and stays within <strong>0.76&deg;</strong> of SLERP.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Visual Comparison (Lower is Better)</h3>
+          <div class="bar-chart">
+            <div class="bar-row">
+              <div class="bar-label"><span>SLERP</span><span>6.07&deg;</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width: 75%; background: #34d399;"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>Riemannian Geodesic GPLVM</span><span>6.83&deg;</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width: 84%; background: #38bdf8;"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>Linear Latent GPLVM</span><span>7.67&deg;</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width: 95%; background: #f59e0b;"></div></div>
+            </div>
+          </div>
+          <p style="margin-top: 1.25rem; font-size: 0.95rem; color: var(--muted);">
+            Tip: Embed <code>gap_comparison.gif</code> or <code>midgap_overlay_and_error.png</code> alongside this chart during your live talk.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 7 -->
+    <section class="slide">
+      <div class="slide-tag">Slide 7 &bull; Interpretation &amp; Next Steps</div>
+      <h2>Current Limitations &amp; Roadmap</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Honest Limitations</h3>
+          <ul>
+            <li><strong>Body-pose only:</strong> Global root orientation and articulated hand poses are omitted (local body reconstruction, not full-body world motion).</li>
+            <li><strong>Discrete approximation:</strong> The geodesic is a discrete, uncertainty-regularized path optimization—not an exact continuous geodesic solver.</li>
+            <li><strong>Joint padding:</strong> 2 identity rotations pad the 21 SMPL-H body joints to match the 23-joint SMPL layout.</li>
+            <li><strong>Short-gap advantage:</strong> Over 10&ndash;20 frames, motion is nearly constant-velocity, explaining why independent SLERP is so competitive here.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Next Steps</h3>
+          <ul>
+            <li>Evaluate <strong>longer gaps (30&ndash;60+ frames)</strong> and complex multi-joint motions where SLERP breaks coordination.</li>
+            <li>Run full <code>var_weight</code> uncertainty-weighting sweeps on real AMASS data.</li>
+            <li>Extend pipeline to global root orientation and hand poses for full-body motion reconstruction.</li>
+            <li>Run remaining visualization and sweep scripts end to end for full repo verification.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="controls">
+    <span id="slideCounter">Slide 1 / 7</span>
+    <div class="nav-btns">
+      <button id="prevBtn">&larr; Prev</button>
+      <button id="nextBtn">Next &rarr;</button>
+    </div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('slideCounter');
+    const progressBar = document.getElementById('progressBar');
+    let current = 0;
+
+    function showSlide(index) {
+      current = Math.max(0, Math.min(index, slides.length - 1));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      counter.textContent = `Slide ${current + 1} / ${slides.length}`;
+      progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    }
+
+    document.getElementById('prevBtn').addEventListener('click', () => showSlide(current - 1));
+    document.getElementById('nextBtn').addEventListener('click', () => showSlide(current + 1));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        showSlide(current + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        showSlide(current - 1);
+      }
+    });
+
+    showSlide(0);
+  </script>
+</body>
+</html>

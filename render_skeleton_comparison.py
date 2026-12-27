@@ -124,6 +124,13 @@ def slerp_joints(q_start: np.ndarray, q_end: np.ndarray, num_steps: int) -> np.n
     return out
 
 
+def geodesic_error_degrees(pred: np.ndarray, gt: np.ndarray) -> float:
+    pred_q = pred.reshape(-1, 23, 4)
+    gt_q = gt.reshape(-1, 23, 4)
+    dots = np.clip(np.abs(np.sum(pred_q * gt_q, axis=-1)), -1.0, 1.0)
+    return float(np.degrees(np.mean(2.0 * np.arccos(dots))))
+
+
 def compute_riemannian_geodesic(
     model,
     z_start: torch.Tensor,
@@ -225,11 +232,20 @@ def main():
         geo_pred = model(z_geo).mean.numpy()
 
     # 4. Compute 3D joint positions via Forward Kinematics
+    errors = {
+        "SLERP": geodesic_error_degrees(slerp_pred, gt_gap),
+        "Linear Latent": geodesic_error_degrees(linear_pred, gt_gap),
+        "Riemannian Geodesic": geodesic_error_degrees(geo_pred, gt_gap),
+    }
     sequences = [
         ("Ground Truth", fk_from_quats_wxyz(gt_gap), "#2ec4b6"),
-        ("SLERP (5.97°)", fk_from_quats_wxyz(slerp_pred), "#4cc9f0"),
-        ("Linear Latent (7.65°)", fk_from_quats_wxyz(linear_pred), "#f77f00"),
-        ("Riemannian Geodesic (7.14°)", fk_from_quats_wxyz(geo_pred), "#ff4d6d"),
+        (f"SLERP ({errors['SLERP']:.2f}°)", fk_from_quats_wxyz(slerp_pred), "#4cc9f0"),
+        (f"Linear Latent ({errors['Linear Latent']:.2f}°)", fk_from_quats_wxyz(linear_pred), "#f77f00"),
+        (
+            f"Riemannian Geodesic ({errors['Riemannian Geodesic']:.2f}°)",
+            fk_from_quats_wxyz(geo_pred),
+            "#ff4d6d",
+        ),
     ]
 
     # 5. Render 1x4 side-by-side 3D animation

@@ -113,8 +113,9 @@ Quaternion motion reconstruction
 **Process:**
 
 - Reads `poses`
-- Uses axis-angle columns `3:72`
-- Converts 23 joints from axis-angle to quaternions
+- Converts SMPL's 23 body joints from axis-angle to quaternions
+- Converts SMPL-H's 21 body joints and appends two identity rotations for the
+  hands, matching the project's 23-joint SMPL layout
 - Enforces continuous quaternion signs
 - Converts to float64 tensors
 
